@@ -49,9 +49,18 @@ func (m *Meta) Parse(header string) (*Meta, bool) {
 		Paging: defaultPaging(),
 	}
 
+	// A header made only of comments or blank lines (e.g. a first slide that
+	// is just "# Title") is valid YAML but is a regular slide, not front matter.
+	var keys map[string]interface{}
+	if err := yaml.Unmarshal([]byte(header), &keys); err != nil {
+		return fallback, false
+	}
+	if len(keys) == 0 && strings.TrimSpace(header) != "" {
+		return fallback, false
+	}
+
 	var tmp parsedMeta
-	err := yaml.Unmarshal([]byte(header), &tmp)
-	if err != nil {
+	if err := yaml.Unmarshal([]byte(header), &tmp); err != nil {
 		return fallback, false
 	}
 

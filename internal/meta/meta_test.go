@@ -207,3 +207,10 @@ paging: "%d"
 	fmt.Println(m.Date)
 	fmt.Println(m.Paging)
 }
+
+func TestMeta_ParseCommentOnlySlideIsNotFrontMatter(t *testing.T) {
+	for _, slide := range []string{"# Title", "# Title\n", "# Title\n\n# Subtitle\n"} {
+		_, ok := meta.New().Parse(slide)
+		assert.False(t, ok, "%q must not be treated as front matter", slide)
+	}
+}
