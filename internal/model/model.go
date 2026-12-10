@@ -7,17 +7,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/atotto/clipboard"
 	"github.com/maaslalani/slides/internal/file"
+	"github.com/maaslalani/slides/internal/kitty"
 	"github.com/maaslalani/slides/internal/navigation"
 	"github.com/maaslalani/slides/internal/process"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/glamour"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/maaslalani/slides/internal/code"
 	"github.com/maaslalani/slides/internal/meta"
 	"github.com/maaslalani/slides/styles"
@@ -49,6 +53,13 @@ type Model struct {
 	// original slides, it will be displayed on a slide and reset on page change
 	VirtualText string
 	Search      navigation.Search
+	// images are the images that the terminal has, by their path in the
+	// slides, it is nil unless the terminal supports the kitty graphics protocol
+	images map[string]kitty.Image
+	// cell is the size of a cell of the terminal in pixels
+	cell uv.Size
+	// placed is the sequence that last set the size of the images
+	placed string
 }
 
 type fileWatchMsg struct{}
@@ -58,11 +69,12 @@ var fileInfo os.FileInfo
 // Init initializes the model and begins watching the slides file for changes
 // if it exists.
 func (m Model) Init() tea.Cmd {
+	query := tea.Raw(kitty.Query)
 	if m.FileName == "" {
-		return nil
+		return query
 	}
 	fileInfo, _ = os.Stat(m.FileName)
-	return fileWatchCmd()
+	return tea.Batch(query, fileWatchCmd())
 }
 
 func fileWatchCmd() tea.Cmd {
@@ -111,6 +123,12 @@ func (m *Model) Load() error {
 
 // Update updates the presentation model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m, cmd := m.update(msg)
+	images := m.showImages()
+	return m, tea.Batch(cmd, images)
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.viewport.SetWidth(msg.Width)
@@ -176,7 +194,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		case "ctrl+c", "q":
-			return m, tea.Quit
+			var seq string
+			for _, img := range m.images {
+				seq += img.Delete()
+			}
+			return m, tea.Sequence(tea.Raw(seq), tea.Quit)
 		default:
 			newState := navigation.Navigate(navigation.State{
 				Buffer:      m.buffer,
@@ -197,6 +219,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, fileWatchCmd()
+
+	case uv.KittyGraphicsEvent:
+		// The terminal only replies to the query, the rest is sent quietly
+		if string(msg.Payload) == "OK" {
+			m.images = map[string]kitty.Image{}
+		}
+
+	case uv.CellSizeEvent:
+		m.cell = uv.Size(msg)
 	}
 	return m, nil
 }
@@ -204,9 +235,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // View renders the current slide in the presentation and the status bar which
 // contains the author, date, and pagination information.
 func (m Model) View() tea.View {
+	content, _ := m.render()
+	view := tea.NewView(content)
+	view.AltScreen = true
+	return view
+}
+
+// render returns the content of the view and the sequence that sets the size
+// of the images in it.
+func (m Model) render() (string, string) {
 	r, _ := glamour.NewTermRenderer(m.Theme, glamour.WithWordWrap(m.viewport.Width()))
 	slide := m.Slides[m.Page]
 	slide = code.HideComments(slide)
+	slide, images := kitty.Hide(slide, m.images)
 	slide, err := r.Render(slide)
 	slide = strings.ReplaceAll(slide, "\t", tabSpaces)
 	slide += m.VirtualText
@@ -226,9 +267,50 @@ func (m Model) View() tea.View {
 
 	right := styles.Page.Render(m.paging())
 	status := styles.Status.Render(styles.JoinHorizontal(left, right, m.viewport.Width()))
-	view := tea.NewView(styles.JoinVertical(slide, status, m.viewport.Height()))
-	view.AltScreen = true
-	return view
+	rows := m.viewport.Height() - lipgloss.Height(status) - lipgloss.Height(slide)
+	slide, placed := kitty.Show(slide, images, m.cell, m.viewport.Width(), rows)
+	return styles.JoinVertical(slide, status, m.viewport.Height()), placed
+}
+
+// showImages returns a command that sends the terminal the images on the
+// current slide that it does not have, and the size to draw them at.
+func (m *Model) showImages() tea.Cmd {
+	paths := kitty.Parse(m.Slides[m.Page])
+	if m.images == nil || m.cell.Width == 0 || len(paths) == 0 {
+		return nil
+	}
+
+	var transmit []kitty.Image
+	for _, path := range paths {
+		if _, ok := m.images[path]; ok {
+			continue
+		}
+		name := path
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(filepath.Dir(m.FileName), name)
+		}
+		img, err := kitty.Open(name, len(m.images)+1)
+		if err != nil {
+			continue
+		}
+		m.images[path] = img
+		transmit = append(transmit, img)
+	}
+
+	_, placed := m.render()
+	if len(transmit) == 0 && placed == m.placed {
+		return nil
+	}
+	m.placed = placed
+
+	return func() tea.Msg {
+		var seq strings.Builder
+		for _, img := range transmit {
+			s, _ := img.Transmit()
+			seq.WriteString(s)
+		}
+		return tea.RawMsg{Msg: seq.String() + placed}
+	}
 }
 
 func (m *Model) paging() string {
