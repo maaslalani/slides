@@ -30,6 +30,10 @@ nix-env -iA nixpkgs.slides
 ```
 sudo snap install slides
 ```
+
+The Slides snap is strictly confined. See [Code Execution](#code-execution)
+if your presentation runs external tools.
+
 #### Go
 ```
 go install github.com/maaslalani/slides@latest
@@ -169,6 +173,11 @@ If slides finds a code block on the current slides it can execute the code block
 on the screen.
 
 Press <kbd>ctrl+e</kbd> on a slide with a code block to execute it and display the result.
+
+When installed via Snap, Slides uses [Snap's `PATH`](https://snapcraft.io/docs/reference/development/environment-variables/#path)
+instead of your shell's `PATH`. Host tools may be unavailable to code blocks and
+pre-processing commands. If your presentation needs those tools, use a non-Snap
+[installation method](#installation).
 
 ### Pre-processing
 
