@@ -124,8 +124,10 @@ func (m *Model) Load() error {
 // Update updates the presentation model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
-	images := m.showImages()
-	return m, tea.Batch(cmd, images)
+	images := m.showImages(m.Page)
+	// The images on the next slide are sent ahead, it is likely shown next
+	ahead := m.showImages(m.Page + 1)
+	return m, tea.Batch(cmd, images, ahead)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -272,11 +274,14 @@ func (m Model) render() (string, string) {
 	return styles.JoinVertical(slide, status, m.viewport.Height()), placed
 }
 
-// showImages returns a command that sends the terminal the images on the
-// current slide that it does not have, and the size to draw them at.
-func (m *Model) showImages() tea.Cmd {
-	paths := kitty.Parse(m.Slides[m.Page])
-	if m.images == nil || m.cell.Width == 0 || len(paths) == 0 {
+// showImages returns a command that sends the terminal the images on a slide
+// that it does not have, and the size to draw them at.
+func (m *Model) showImages(page int) tea.Cmd {
+	if m.images == nil || m.cell.Width == 0 || page >= len(m.Slides) {
+		return nil
+	}
+	paths := kitty.Parse(m.Slides[page])
+	if len(paths) == 0 {
 		return nil
 	}
 
@@ -297,11 +302,19 @@ func (m *Model) showImages() tea.Cmd {
 		transmit = append(transmit, img)
 	}
 
-	_, placed := m.render()
+	// A slide that is not shown only needs the images that the terminal lacks
+	if len(transmit) == 0 && page != m.Page {
+		return nil
+	}
+	slide := *m
+	slide.SetPage(page)
+	_, placed := slide.render()
 	if len(transmit) == 0 && placed == m.placed {
 		return nil
 	}
-	m.placed = placed
+	if page == m.Page {
+		m.placed = placed
+	}
 
 	return func() tea.Msg {
 		var seq strings.Builder

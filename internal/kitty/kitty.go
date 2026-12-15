@@ -3,10 +3,12 @@
 package kitty
 
 import (
+	"bytes"
+	"encoding/base64"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"math"
 	"os"
 	"regexp"
@@ -55,26 +57,35 @@ func Open(path string, id int) (Image, error) {
 
 // Transmit returns the sequence that sends the image to the terminal.
 func (i Image) Transmit() (string, error) {
-	f, err := os.Open(i.Path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	m, _, err := image.Decode(f)
+	data, err := os.ReadFile(i.Path)
 	if err != nil {
 		return "", err
 	}
 
+	// The terminal reads a PNG as it is, the rest are slow to encode as one.
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		m, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, m); err != nil {
+			return "", err
+		}
+		data = buf.Bytes()
+	}
+
+	options := ansikitty.Options{ID: i.ID, Format: ansikitty.PNG, Quite: 2}
+	opts := options.Options()
+	payload := base64.StdEncoding.EncodeToString(data)
 	var seq strings.Builder
-	err = ansikitty.EncodeGraphics(&seq, m, &ansikitty.Options{
-		ID:           i.ID,
-		Format:       ansikitty.PNG,
-		Transmission: ansikitty.Direct,
-		Quite:        2,
-		Chunk:        true,
-	})
-	return seq.String(), err
+	for len(payload) > ansikitty.MaxChunkSize {
+		seq.WriteString(ansi.KittyGraphics([]byte(payload[:ansikitty.MaxChunkSize]), append(opts, "m=1")...))
+		// The chunks after the first only say whether more follow.
+		payload, opts = payload[ansikitty.MaxChunkSize:], []string{"q=2"}
+	}
+	seq.WriteString(ansi.KittyGraphics([]byte(payload), append(opts, "m=0")...))
+	return seq.String(), nil
 }
 
 // Delete returns the sequence that removes the image from the terminal.

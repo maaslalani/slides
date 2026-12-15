@@ -1,6 +1,9 @@
 package kitty
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
@@ -9,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -105,7 +109,10 @@ func TestShowDraws(t *testing.T) {
 }
 
 func TestTransmit(t *testing.T) {
-	m := image.NewRGBA(image.Rect(0, 0, 4, 2))
+	// The noise keeps the image from fitting in one chunk
+	m := image.NewRGBA(image.Rect(0, 0, 64, 64))
+	rand.Read(m.Pix)
+	chunks := regexp.MustCompile("\x1b_G[^;]*;([^\x1b]*)\x1b\\\\")
 
 	tests := []struct {
 		name   string
@@ -128,11 +135,24 @@ func TestTransmit(t *testing.T) {
 
 			img, err := Open(path, 7)
 			assert.NoError(t, err)
-			assert.Equal(t, Image{ID: 7, Path: path, Width: 4, Height: 2}, img)
+			assert.Equal(t, Image{ID: 7, Path: path, Width: 64, Height: 64}, img)
 
 			seq, err := img.Transmit()
 			assert.NoError(t, err)
-			assert.True(t, strings.HasPrefix(seq, "\x1b_Gf=100,q=2,i=7;"))
+			assert.True(t, strings.HasPrefix(seq, "\x1b_Gf=100,q=2,i=7,m=1;"))
+
+			// The chunks hold a PNG as it is, and any other image as a PNG
+			var payload strings.Builder
+			for _, chunk := range chunks.FindAllStringSubmatch(seq, -1) {
+				assert.LessOrEqual(t, len(chunk[1]), 4096)
+				payload.WriteString(chunk[1])
+			}
+			data, err := base64.StdEncoding.DecodeString(payload.String())
+			assert.NoError(t, err)
+			file, _ := os.ReadFile(path)
+			assert.Equal(t, tt.name == "image.png", bytes.Equal(file, data))
+			_, format, _ := image.DecodeConfig(bytes.NewReader(data))
+			assert.Equal(t, "png", format)
 			assert.Equal(t, "\x1b_Gq=2,i=7,d=I,a=d\x1b\\", img.Delete())
 		})
 	}
