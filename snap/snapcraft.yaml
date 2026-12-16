@@ -1,19 +1,42 @@
 name: slides
 adopt-info: slides
-summary: Slides in your terminal.
+title: slides
+summary: Slides in your terminal
 description: |
-  Slides in your terminal.
-  
+  slides is a terminal based presentation tool. Write a talk as one markdown file
+  and present it without leaving your terminal.
+
+  - Slides are separated by `---`; headings, lists, tables and quotes all render.
+  - Code blocks are syntax highlighted, and `ctrl+e` runs the code block on the
+    current slide and shows the output below it.
+  - Edits to the file show up live while you present.
+  - `slides serve file.md` lets others watch over ssh.
+
   Usage:
     slides <file.md> [flags]
+    slides serve <file.md>
+    cat talk.md | slides
 
-  Flags:
-    -h, --help   help for slides
-    
+  Keys: space, l, n or right for the next slide; h, p or left for the previous
+  one; gg / G for the first / last; / to search; ctrl+e to run code; q to quit.
+
+  The snap builds upstream's main branch: the last tagged release (v0.9.0) is
+  from 2022 and main carries fixes since. The version shows that, as in
+  0.9.0+git57.abc1234.
+
+  This snap is packaged by kz6fittycent and is not affiliated with the slides project.
 license: MIT
+website: https://github.com/maaslalani/slides
+source-code: https://github.com/maaslalani/slides
+issues: https://github.com/kz6fittycent/slides/issues
+contact: https://github.com/kz6fittycent/slides/issues
+donation:
+  - https://ko-fi.com/kz6fittycent
+  - https://www.patreon.com/kz6fittycent
+icon: snap/local/slides.png
 
 base: core24
-grade: stable 
+grade: stable
 confinement: strict
 compression: lzo
 
@@ -24,8 +47,15 @@ platforms:
   arm64:
     build-on: [arm64]
     build-for: [arm64]
+  # armhf, ppc64el and s390x are cross-compiled on amd64 (see override-build).
+  armhf:
+    build-on: [amd64]
+    build-for: [armhf]
+  ppc64el:
+    build-on: [amd64]
+    build-for: [ppc64el]
   s390x:
-    build-on: [s390x]
+    build-on: [amd64]
     build-for: [s390x]
 
 apps:
@@ -40,12 +70,27 @@ apps:
 
 parts:
   slides:
-    source: https://github.com/maaslalani/slides
+    source: https://github.com/maaslalani/slides.git
     source-type: git
     plugin: go
     build-snaps:
       - go
-      
+
     override-pull: |
       craftctl default
-      craftctl set version="$(git describe --tags | sed 's/^v//' | cut -d "-" -f1)" 
+      # main is far past the last tag (v0.9.0), so say so: 0.9.0+git<commits>.<sha>
+      tag="$(git describe --tags --abbrev=0)"
+      n="$(git rev-list --count "$tag"..HEAD)"
+      v="${tag#v}"
+      [ "$n" -gt 0 ] && v="$v+git$n.$(git rev-parse --short=7 HEAD)"
+      craftctl set version="$v"
+
+    # Pure Go, so every arch is a plain cross build. The Go plugin's
+    # "go install" refuses to cross-compile with GOBIN set, so build directly.
+    override-build: |
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        armhf)   export GOARCH=arm GOARM=7 ;;
+        ppc64el) export GOARCH=ppc64le ;;
+        *)       export GOARCH="$CRAFT_ARCH_BUILD_FOR" ;;
+      esac
+      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$CRAFT_PART_INSTALL/bin/slides" .
