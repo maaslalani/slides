@@ -28,7 +28,9 @@ func TestExecute(t *testing.T) {
 			if testing.Short() {
 				t.SkipNow()
 			}
-			tc.block.Execute()
+			if err := tc.block.Execute(); err != nil {
+				t.Fatalf("Execute() returned error: %v", err)
+			}
 			got := tc.block.Output
 			if tc.want != got {
 				t.Fatalf("Invalid execution, want %s, got %s", tc.want, got)

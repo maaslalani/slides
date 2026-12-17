@@ -47,13 +47,15 @@ func Parse(markdown string) []Block {
 }
 
 // Execute takes performs the execution of the block's command
-// by passing in the block's input as stdin and sets the block output
-func (b *Block) Execute() {
+// by passing in the block's input as stdin and sets the block output.
+// It returns an error if the command could not be run or exited with a
+// non-zero status, in which case the block output is left unset.
+func (b *Block) Execute() error {
 	c := strings.Split(b.Command, " ")
 	cmd := exec.Command(c[0], c[1:]...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return
+		return err
 	}
 
 	go func() {
@@ -63,10 +65,11 @@ func (b *Block) Execute() {
 
 	out, err := cmd.Output()
 	if err != nil {
-		return
+		return err
 	}
 
 	b.Output = string(out)
+	return nil
 }
 
 // Pre processes the markdown content by executing the commands necessary and
@@ -80,7 +83,11 @@ func Pre(content string) string {
 
 	for _, block := range blocks {
 		// TODO: Use goroutines, if possible
-		block.Execute()
+		if err := block.Execute(); err != nil {
+			// Keep the block as written when its command is missing or fails,
+			// rather than silently removing it from the slide.
+			continue
+		}
 
 		// If multiple blocks have the same Raw value The will _likely_ have the
 		// same Output value so we can probably optimize this

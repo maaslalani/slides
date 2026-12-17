@@ -62,3 +62,12 @@ digraph {
 		t.Fatal("Did not parse blocks correctly")
 	}
 }
+
+func TestPreKeepsBlockWhenCommandFails(t *testing.T) {
+	md := "# Slide\n\n~~~slides-command-that-does-not-exist\n[ A ] - to -> [ B ]\n~~~\n\n~~~false\nHello\n~~~\n\n~~~cat\nWorld\n~~~\n"
+	want := "# Slide\n\n~~~slides-command-that-does-not-exist\n[ A ] - to -> [ B ]\n~~~\n\n~~~false\nHello\n~~~\n\nWorld\n"
+
+	if got := Pre(md); got != want {
+		t.Fatalf("Pre() = %q, want %q", got, want)
+	}
+}
