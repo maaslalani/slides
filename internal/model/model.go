@@ -33,9 +33,7 @@ var (
 	tabSpaces      = strings.Repeat(" ", 4)
 )
 
-const (
-	delimiter = "\n---\n"
-)
+const delimiter = "---\n"
 
 // Model represents the model of this presentation, which contains all the
 // state related to the current slides.
@@ -100,8 +98,8 @@ func (m *Model) Load() error {
 
 	content = strings.ReplaceAll(content, "\r", "")
 
-	content = strings.TrimPrefix(content, strings.TrimPrefix(delimiter, "\n"))
-	slides := strings.Split(content, delimiter)
+	content = strings.TrimPrefix(content, delimiter)
+	slides := splitSlides(content)
 
 	metaData, exists := meta.New().Parse(slides[0])
 	// If the user specifies a custom configuration options
@@ -119,6 +117,41 @@ func (m *Model) Load() error {
 	}
 
 	return nil
+}
+
+// splitSlides treats a separator inside a fenced code block as literal text.
+func splitSlides(content string) []string {
+	slides := make([]string, 0, strings.Count(content, "\n"+delimiter)+1)
+	var fence string
+	start, pos := 0, 0
+	for line := range strings.Lines(content) {
+		if marker, canClose := codeFence(line); marker != "" {
+			if fence == "" {
+				fence = marker
+			} else if canClose && strings.HasPrefix(marker, fence) {
+				fence = ""
+			}
+		} else if fence == "" && line == delimiter && pos > start {
+			slides = append(slides, strings.TrimSuffix(content[start:pos], "\n"))
+			start = pos + len(line)
+		}
+		pos += len(line)
+	}
+	return append(slides, content[start:])
+}
+
+// codeFence returns the opening marker and whether the line can also close a block.
+func codeFence(line string) (marker string, canClose bool) {
+	trimmed := strings.TrimLeft(line, " ")
+	if len(line)-len(trimmed) > 3 || (!strings.HasPrefix(trimmed, "```") && !strings.HasPrefix(trimmed, "~~~")) {
+		return "", false
+	}
+
+	info := strings.TrimLeft(trimmed, trimmed[:1])
+	if trimmed[0] == '`' && strings.Contains(info, "`") {
+		return "", false
+	}
+	return trimmed[:len(trimmed)-len(info)], strings.Trim(info, " \t\n") == ""
 }
 
 // Update updates the presentation model.

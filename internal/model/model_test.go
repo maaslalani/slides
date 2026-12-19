@@ -15,6 +15,36 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestLoadSlideSeparators(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"YAML documents", "```yaml\nname: one\n---\nname: two\n```"},
+		{"indented tilde fence", "  ~~~md\n# One\n---\n# Two\n  ~~~~ \t"},
+		{"shorter and mismatched fences", "````md\n```\n---\n~~~~\n---\n````"},
+		{"text after marker", "```md\n```go\n---\n```"},
+		{"inline code", "```inline```"},
+		{"indented code", "    ```"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			first := "# Example\n\n" + tt.body
+			content := "---\nauthor: Alice\n---\n" + first + "\n---\n# Next\n"
+			fileName := filepath.Join(t.TempDir(), "slides.md")
+			if err := os.WriteFile(fileName, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			m := Model{FileName: fileName}
+			assert.NoError(t, m.Load())
+			assert.Equal(t, "Alice", m.Author)
+			assert.Equal(t, []string{first, "# Next\n"}, m.Slides)
+		})
+	}
+}
+
 func TestImages(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"image.png", "ahead.png"} {

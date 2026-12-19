@@ -67,7 +67,7 @@ All you need to do is separate slides with triple dashes
 # Slide 1
 Some stuff
 
---- 
+---
 
 # Slide 2
 Some other stuff
