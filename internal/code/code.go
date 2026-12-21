@@ -24,7 +24,7 @@ type Result struct {
 }
 
 // ?: means non-capture group
-var re = regexp.MustCompile("(?s)(?:```|~~~)(\\w+)\n(.*?)\n(?:```|~~~)\\s?")
+var re = regexp.MustCompile("(?s)(?:```|~~~)(\\w+)\r?\n(.*?)\r?\n(?:```|~~~)\\s?")
 
 var (
 	// ErrParse is the returned error when we cannot parse the code block (i.e.
