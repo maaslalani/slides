@@ -10,6 +10,29 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestCodeThemeOverride(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	render := func(base, name, input string) string {
+		t.Helper()
+		t.Setenv("SLIDES_THEME", name)
+		renderer, err := glamour.NewTermRenderer(styles.SelectTheme(base))
+		assert.NoError(t, err)
+		output, err := renderer.Render(input)
+		assert.NoError(t, err)
+		return output
+	}
+	code := "```go\nvar count = 42\n```"
+	for _, base := range []string{"dark", "./theme.json"} {
+		original := render(base, "", code)
+		assert.NotEqual(t, original, render(base, "monokai", code))
+		assert.Equal(t, original, render(base, "no-such-theme", code))
+		assert.Equal(t, render(base, "", "# Title"), render(base, "monokai", "# Title"))
+	}
+	assert.Equal(t, render("notty", "", code), render("notty", "monokai", code))
+	t.Setenv("NO_COLOR", "1")
+	assert.Equal(t, render("dark", "", code), render("dark", "monokai", code))
+}
+
 func TestSelectTheme(t *testing.T) {
 	tests := []struct {
 		name    string
