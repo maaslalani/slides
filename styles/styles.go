@@ -3,14 +3,17 @@ package styles
 
 import (
 	_ "embed"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
+	"charm.land/lipgloss/v2"
+	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"github.com/charmbracelet/glamour"
 	glamourstyles "github.com/charmbracelet/glamour/styles"
-	"charm.land/lipgloss/v2"
 	"github.com/muesli/termenv"
 )
 
@@ -59,6 +62,28 @@ func JoinVertical(top, bottom string, height int) string {
 // SelectTheme picks a glamour style config based
 // on the theme provided in the markdown header
 func SelectTheme(theme string) glamour.TermRendererOption {
+	base := selectBaseTheme(theme)
+	name := os.Getenv("SLIDES_THEME")
+	if name == "" || theme == "ascii" || theme == "notty" || termenv.EnvNoColor() || !slices.Contains(chromastyles.Names(), name) {
+		return base
+	}
+	// Merge only the code block settings. Inline Chroma colors otherwise
+	// take precedence over the named theme in Glamour.
+	return func(renderer *glamour.TermRenderer) error {
+		if err := base(renderer); err != nil {
+			return err
+		}
+		overlay, err := json.Marshal(map[string]any{
+			"code_block": map[string]any{"theme": name, "chroma": nil},
+		})
+		if err != nil {
+			return err
+		}
+		return glamour.WithStylesFromJSONBytes(overlay)(renderer)
+	}
+}
+
+func selectBaseTheme(theme string) glamour.TermRendererOption {
 	switch theme {
 	case "ascii":
 		return glamour.WithStyles(glamourstyles.ASCIIStyleConfig)

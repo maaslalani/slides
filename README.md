@@ -154,6 +154,13 @@ Go to the last slide with the following key:
 
 * <kbd>G</kbd>
 
+### Code highlighting
+
+Run `SLIDES_THEME=monokai slides deck.md` to select a Chroma style for
+fenced code blocks without changing the rest of the slide theme. An unset
+or unknown style keeps the existing highlighting. The override is ignored
+for `ascii`, `notty` and `NO_COLOR`.
+
 ### Search
 
 To quickly jump to the right slide, you can use the search function.
