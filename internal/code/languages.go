@@ -30,6 +30,7 @@ const (
 	Rust       = "rust"
 	Java       = "java"
 	Julia      = "julia"
+	C          = "c"
 	Cpp        = "cpp"
 	Swift      = "swift"
 	Dart       = "dart"
@@ -103,6 +104,13 @@ var Languages = map[string]Language{
 		Extension: "jl",
 		Commands:  cmds{{"julia", "<file>"}},
 	},
+	C: {
+		Extension: "c",
+		Commands: cmds{
+			{"gcc", "-o", "<path>/<name>.run", "<file>"},
+			{"<path>/<name>.run"},
+		},
+	},
 	Cpp: {
 		Extension: "cpp",
 		Commands: cmds{
@@ -124,11 +132,11 @@ var Languages = map[string]Language{
 	},
 	Scala: {
 		Extension: "sc",
-		Commands: cmds{{"scala-cli", "run", "<file>"}},
+		Commands:  cmds{{"scala-cli", "run", "<file>"}},
 	},
 	Haskell: {
 		Extension: "hs",
-		Commands: cmds{{"runghc", "<file>"}},
+		Commands:  cmds{{"runghc", "<file>"}},
 	},
 	CSharp: {
 		Extension: "cs",
