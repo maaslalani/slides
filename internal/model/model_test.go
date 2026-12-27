@@ -74,3 +74,20 @@ func TestImages(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadUnquotedPagingFrontMatter(t *testing.T) {
+	dir := t.TempDir()
+	content := "---\nauthor: You\ndate: 2023 07 06\npaging: %d / %d\n---\n# Slide\n"
+	fileName := filepath.Join(dir, "slides.md")
+	if err := os.WriteFile(fileName, []byte(content), 0600); err != nil {
+		t.Fatal("failed to write file")
+	}
+
+	m := Model{FileName: fileName}
+	assert.NoError(t, m.Load())
+	assert.Len(t, m.Slides, 1)
+	assert.Equal(t, "# Slide\n", m.Slides[0])
+	assert.Equal(t, "You", m.Author)
+	assert.Equal(t, "2023 07 06", m.Date)
+	assert.Equal(t, "%d / %d", m.Paging)
+}
