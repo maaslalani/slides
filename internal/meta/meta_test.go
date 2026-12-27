@@ -140,6 +140,26 @@ func TestMeta_ParseHeader(t *testing.T) {
 			},
 		},
 		{
+			name:      "Parse unquoted paging starting with percent from header",
+			slideshow: "---\nauthor: You\ndate: 2023 07 06\npaging: %d / %d\n",
+			want: &meta.Meta{
+				Theme:  "default",
+				Author: "You",
+				Date:   "2023 07 06",
+				Paging: "%d / %d",
+			},
+		},
+		{
+			name:      "Parse unquoted author starting with at sign from header",
+			slideshow: "---\nauthor: @gopher\n",
+			want: &meta.Meta{
+				Theme:  "default",
+				Author: "@gopher",
+				Date:   date,
+				Paging: "Slide %d / %d",
+			},
+		},
+		{
 			name:      "Fallback to default if no numebring provided",
 			slideshow: "\n# Header Slide\n > Subtitle\n",
 			want: &meta.Meta{

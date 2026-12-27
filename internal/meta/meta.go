@@ -51,16 +51,23 @@ func (m *Meta) Parse(header string) (*Meta, bool) {
 
 	// A header made only of comments or blank lines (e.g. a first slide that
 	// is just "# Title") is valid YAML but is a regular slide, not front matter.
+	headerBytes := []byte(header)
 	var keys map[string]interface{}
-	if err := yaml.Unmarshal([]byte(header), &keys); err != nil {
-		return fallback, false
+	if err := yaml.Unmarshal(headerBytes, &keys); err != nil {
+		// Values like `paging: %d / %d` are rejected because they start with a
+		// character YAML does not allow at the start of a plain scalar. Quote
+		// those values and retry so the header is still recognised.
+		headerBytes = []byte(quoteInvalidScalars(header))
+		if err := yaml.Unmarshal(headerBytes, &keys); err != nil {
+			return fallback, false
+		}
 	}
 	if len(keys) == 0 && strings.TrimSpace(header) != "" {
 		return fallback, false
 	}
 
 	var tmp parsedMeta
-	if err := yaml.Unmarshal([]byte(header), &tmp); err != nil {
+	if err := yaml.Unmarshal(headerBytes, &tmp); err != nil {
 		return fallback, false
 	}
 
@@ -94,6 +101,35 @@ func (m *Meta) Parse(header string) (*Meta, bool) {
 	}
 
 	return m, true
+}
+
+// scalarKeys are the supported metadata keys that hold scalar values.
+var scalarKeys = map[string]bool{
+	"theme":  true,
+	"author": true,
+	"date":   true,
+	"paging": true,
+}
+
+// quoteInvalidScalars single-quotes unquoted values of the supported metadata
+// keys when they start with a character YAML does not allow at the start of a
+// plain scalar (for example `paging: %d / %d`). Valid headers are left as-is.
+func quoteInvalidScalars(header string) string {
+	lines := strings.Split(header, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimLeft(line, " \t")
+		colon := strings.IndexByte(trimmed, ':')
+		if colon <= 0 || !scalarKeys[strings.TrimSpace(trimmed[:colon])] {
+			continue
+		}
+		value := strings.TrimLeft(trimmed[colon+1:], " \t")
+		if value == "" || !strings.ContainsRune("%@`", rune(value[0])) {
+			continue
+		}
+		quoted := "'" + strings.ReplaceAll(value, "'", "''") + "'"
+		lines[i] = line[:len(line)-len(trimmed)] + trimmed[:colon+1] + " " + quoted
+	}
+	return strings.Join(lines, "\n")
 }
 
 func defaultTheme() string {
