@@ -26,6 +26,7 @@ const (
 	OCaml      = "ocaml"
 	Perl       = "perl"
 	Python     = "python"
+	Python3    = "python3"
 	Ruby       = "ruby"
 	Rust       = "rust"
 	Java       = "java"
@@ -81,6 +82,10 @@ var Languages = map[string]Language{
 	Python: {
 		Extension: "py",
 		Commands:  cmds{{"python", "<file>"}},
+	},
+	Python3: {
+		Extension: "py",
+		Commands:  cmds{{"python3", "<file>"}},
 	},
 	Perl: {
 		Extension: "pl",

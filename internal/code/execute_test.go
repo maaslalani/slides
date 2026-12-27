@@ -41,6 +41,16 @@ func main() {
 		},
 		{
 			block: code.Block{
+				Code:     `print(3 / 2)`,
+				Language: "python3",
+			},
+			expected: code.Result{
+				Out:      "1.5\n",
+				ExitCode: 0,
+			},
+		},
+		{
+			block: code.Block{
 				Code:     `Invalid Code`,
 				Language: "bash",
 			},
