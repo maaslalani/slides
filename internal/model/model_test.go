@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -14,6 +15,35 @@ import (
 	"github.com/maaslalani/slides/internal/navigation"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestFileWatchReloadsEachViewer(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "slides.md")
+	if err := os.WriteFile(path, []byte("# Original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	presentation := Model{FileName: path}
+	if err := presentation.Load(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Each viewer starts with a copy of the same presentation.
+	first, second := presentation, presentation
+	first.Init()
+	second.Init()
+	if err := os.WriteFile(path, []byte("# Updated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Give the edit a distinct timestamp without waiting for a clock tick.
+	edited := time.Unix(1700000000, 0)
+	if err := os.Chtimes(path, edited, edited); err != nil {
+		t.Fatal(err)
+	}
+
+	first, _ = first.update(fileWatchMsg{})
+	second, _ = second.update(fileWatchMsg{})
+	assert.Equal(t, []string{"# Updated"}, first.Slides)
+	assert.Equal(t, []string{"# Updated"}, second.Slides)
+}
 
 func TestImages(t *testing.T) {
 	dir := t.TempDir()

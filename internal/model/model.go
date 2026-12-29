@@ -53,6 +53,8 @@ type Model struct {
 	// original slides, it will be displayed on a slide and reset on page change
 	VirtualText string
 	Search      navigation.Search
+	// Each viewer tracks the version of the file it has loaded.
+	fileModTime time.Time
 	// images are the images that the terminal has, by their path in the
 	// slides, it is nil unless the terminal supports the kitty graphics protocol
 	images map[string]kitty.Image
@@ -64,8 +66,6 @@ type Model struct {
 
 type fileWatchMsg struct{}
 
-var fileInfo os.FileInfo
-
 // Init initializes the model and begins watching the slides file for changes
 // if it exists.
 func (m Model) Init() tea.Cmd {
@@ -73,7 +73,6 @@ func (m Model) Init() tea.Cmd {
 	if m.FileName == "" {
 		return query
 	}
-	fileInfo, _ = os.Stat(m.FileName)
 	return tea.Batch(query, fileWatchCmd())
 }
 
@@ -89,7 +88,7 @@ func (m *Model) Load() error {
 	var err error
 
 	if m.FileName != "" {
-		content, err = readFile(m.FileName)
+		content, err = m.readFile()
 	} else {
 		content, err = readStdin()
 	}
@@ -213,8 +212,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case fileWatchMsg:
 		newFileInfo, err := os.Stat(m.FileName)
-		if err == nil && newFileInfo.ModTime() != fileInfo.ModTime() {
-			fileInfo = newFileInfo
+		if err == nil && !newFileInfo.ModTime().Equal(m.fileModTime) {
 			_ = m.Load()
 			if m.Page >= len(m.Slides) {
 				m.Page = len(m.Slides) - 1
@@ -337,15 +335,15 @@ func (m *Model) paging() string {
 	}
 }
 
-func readFile(path string) (string, error) {
-	s, err := os.Stat(path)
+func (m *Model) readFile() (string, error) {
+	s, err := os.Stat(m.FileName)
 	if err != nil {
 		return "", errors.New("could not read file")
 	}
 	if s.IsDir() {
 		return "", errors.New("can not read directory")
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(m.FileName)
 	if err != nil {
 		return "", err
 	}
@@ -362,7 +360,8 @@ func readFile(path string) (string, error) {
 		content = process.Pre(content)
 	}
 
-	return content, err
+	m.fileModTime = s.ModTime()
+	return content, nil
 }
 
 func readStdin() (string, error) {
