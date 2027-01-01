@@ -132,3 +132,73 @@ fmt.Println("Hello, world!")
 		}
 	}
 }
+
+// issue244Rust is the Rust program from issue #244, which failed to parse when
+// the opening fence had whitespace around the language (e.g. "~~~rust ").
+const issue244Rust = `fn main() {
+  const N: usize = 10;
+  let mut is_prime = [true;N];
+  for p in 2..N {
+    if is_prime[p] {
+      let mut mul = 2;
+      while let Some(num) = is_prime.get_mut(p * mul){
+        *num = false;
+        mul += 1;
+      }
+    }
+  }
+
+  println!("{:?}", is_prime.iter().enumerate().skip(2).filter_map(|(i,b)| b.then(|| i)).collect::<Vec<_>>());
+}`
+
+func TestParseFenceWhitespace(t *testing.T) {
+	tests := []struct {
+		name     string
+		markdown string
+		wantLang string
+		wantCode string
+	}{
+		{
+			name:     "trailing space after language",
+			markdown: "~~~rust \nfn main() {}\n~~~\n",
+			wantLang: "rust",
+			wantCode: "fn main() {}",
+		},
+		{
+			name:     "space after opening fence",
+			markdown: "~~~ go\nfmt.Println(\"Hello, world!\")\n~~~\n",
+			wantLang: "go",
+			wantCode: `fmt.Println("Hello, world!")`,
+		},
+		{
+			name:     "trailing spaces on closing fence",
+			markdown: "~~~go\nfmt.Println(\"hi\")\n~~~   \n",
+			wantLang: "go",
+			wantCode: `fmt.Println("hi")`,
+		},
+		{
+			name:     "issue 244 rust sample with padded fence",
+			markdown: "~~~rust \n" + issue244Rust + "\n~~~\n",
+			wantLang: "rust",
+			wantCode: issue244Rust,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			blocks, err := code.Parse(tt.markdown)
+			if err != nil {
+				t.Fatalf("Parse(%q) returned error: %v", tt.markdown, err)
+			}
+			if len(blocks) != 1 {
+				t.Fatalf("Parse(%q) returned %d blocks, want 1", tt.markdown, len(blocks))
+			}
+			if blocks[0].Language != tt.wantLang {
+				t.Errorf("language = %q, want %q", blocks[0].Language, tt.wantLang)
+			}
+			if blocks[0].Code != tt.wantCode {
+				t.Errorf("code = %q, want %q", blocks[0].Code, tt.wantCode)
+			}
+		})
+	}
+}

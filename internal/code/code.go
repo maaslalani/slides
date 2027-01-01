@@ -24,7 +24,9 @@ type Result struct {
 }
 
 // ?: means non-capture group
-var re = regexp.MustCompile("(?s)(?:```|~~~)(\\w+)\n(.*?)\n(?:```|~~~)\\s?")
+// Fences may have spaces or tabs around the language (e.g. "``` go" or
+// "~~~rust ") and trailing whitespace after the closing fence.
+var re = regexp.MustCompile("(?s)(?:```|~~~)[ \\t]*(\\w+)[ \\t]*\n(.*?)\n[ \\t]*(?:```|~~~)[ \\t]*")
 
 var (
 	// ErrParse is the returned error when we cannot parse the code block (i.e.
